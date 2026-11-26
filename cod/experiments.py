@@ -1,0 +1,148 @@
+"""Rulează experimentele studiului de caz și scrie rezultatele în rezultate/.
+
+    python3 cod/experiments.py --tag 2026-11-24_24h
+
+E0 – descrierea datelor (latență, comision, distribuția pe tokeni) din ground truth
+E1 – RQ1: cât de bine leagă euristicile transferurile (B0, B1, B2 vs. H1, H2)
+E2 – RQ2: cât scade performanța când sumele sunt împărțite în k = 1..5 bucăți
+E3 – RQ3: sensibilitatea la fereastra de timp Δ și la toleranța de comision ε
+"""
+
+import argparse
+import json
+import os
+import statistics
+from collections import Counter
+
+import svgplot
+from model import Params, ambiguity, build_view, flow_metrics, match, metrics, split_adversary
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "rezultate")
+
+DEFAULT = Params(delta=600, eps=0.01)          # fixați a priori, înainte de a vedea rezultatele
+STRATEGIES = ["B0", "B1", "B2", "H1", "H2"]
+NAMES = {"B0": "B0 aleator", "B1": "B1 doar sumă", "B2": "B2 doar timp",
+         "H1": "H1 sumă+timp", "H2": "H2 +adresă"}
+
+
+def load(tag):
+    def rd(name):
+        with open(os.path.join(ROOT, "data", "raw", f"{name}_{tag}.jsonl")) as f:
+            return [json.loads(line) for line in f]
+    return rd("deposits"), rd("fills")
+
+
+def pct(xs, q):
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(q * len(xs)))]
+
+
+def describe(D, W, G):
+    dm, wm = {d.uid: d for d in D}, {w.uid: w for w in W}
+    lat = [wm[w].t - dm[d].t for d, w in G]
+    fee = [(dm[d].amount - wm[w].amount) / dm[d].amount for d, w in G]
+    reuse = sum(1 for d, w in G if dm[d].addr == wm[w].addr) / len(G)
+    return {
+        "n_deposits": len(D), "n_fills": len(W), "n_ground_truth": len(G),
+        "fills_from_ethereum": sum(1 for w in W if w.key[0] == 1),
+        "tokens_deposits": dict(Counter(d.token for d in D)),
+        "latency_s": {q: pct(lat, p) for q, p in
+                      (("p05", .05), ("p50", .5), ("p90", .9), ("p99", .99), ("max", 1.0))},
+        "latency_mean_s": statistics.mean(lat),
+        "fee_rel": {q: pct(fee, p) for q, p in
+                    (("min", 0.0), ("p05", .05), ("p50", .5), ("p90", .9), ("p99", .99), ("max", 1.0))},
+        "share_negative_fee": sum(1 for f in fee if f < 0) / len(fee),
+        "share_address_reuse": reuse,
+    }
+
+
+def e1(D, W, G):
+    res = {}
+    for s in STRATEGIES:
+        m = metrics(match(D, W, DEFAULT, s), G)
+        if s == "B0":   # media pe 10 rulări aleatoare
+            runs = [metrics(match(D, W, DEFAULT, s, seed=i), G) for i in range(10)]
+            for k in ("precision", "recall", "f1"):
+                m[k] = statistics.mean(r[k] for r in runs)
+        res[s] = m
+    res["ambiguity"] = ambiguity(D, W, DEFAULT)
+    return res
+
+
+def e2(D, W, G, n_flows=50, spread=1800, seeds=10):
+    ks = [1, 2, 3, 4, 5]
+    res = {s: {"value_traced": [], "pair_recall": [], "precision": []} for s in ("H1", "H2")}
+    for k in ks:
+        for s in res:
+            acc = {"value_traced": [], "pair_recall": [], "precision": []}
+            for seed in range(seeds):
+                D2, W2, G2, flows = split_adversary(D, W, G, k, n_flows, spread, seed)
+                M = match(D2, W2, DEFAULT, s)
+                fm = flow_metrics(M, flows)
+                acc["value_traced"].append(fm["value_traced"])
+                acc["pair_recall"].append(fm["pair_recall"])
+                acc["precision"].append(metrics(M, G2)["precision"])
+            for key in acc:
+                res[s][key].append(statistics.mean(acc[key]))
+    return {"k": ks, "n_flows": n_flows, "spread_s": spread, "seeds": seeds, "results": res}
+
+
+def e3(D, W, G):
+    deltas = [30, 60, 120, 300, 600, 1800, 3600]
+    epss = [0.001, 0.0025, 0.005, 0.01, 0.02, 0.05]
+    grid = [[metrics(match(D, W, Params(delta=dl, eps=ep), "H1"), G)["f1"] for dl in deltas]
+            for ep in epss]
+    # cât variază F1 când modificăm un singur parametru (celălalt fixat la valoarea implicită)
+    row = grid[epss.index(DEFAULT.eps)]
+    col = [grid[i][deltas.index(DEFAULT.delta)] for i in range(len(epss))]
+    return {"deltas": deltas, "eps": epss, "f1": grid,
+            "f1_range_over_delta": max(row) - min(row), "f1_range_over_eps": max(col) - min(col),
+            "best": max(((grid[i][j], deltas[j], epss[i]) for i in range(len(epss))
+                         for j in range(len(deltas))))}
+
+
+def save(name, obj):
+    path = os.path.join(OUT, name)
+    with open(path, "w") as f:
+        if name.endswith(".json"):
+            json.dump(obj, f, indent=2)
+        else:
+            f.write(obj)
+    print("scris", os.path.relpath(path, ROOT))
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--tag", default="2026-11-24_24h")
+    a = p.parse_args()
+    D, W, G = build_view(*load(a.tag))
+
+    d0 = describe(D, W, G)
+    save("e0_descriere.json", d0)
+
+    r1 = e1(D, W, G)
+    save("e1_euristici.json", r1)
+    save("e1_euristici.svg", svgplot.grouped_bars(
+        "E1 – legarea transferurilor (Δ=600 s, ε=1%)", ["Precision", "Recall", "F1"],
+        [NAMES[s] for s in STRATEGIES],
+        {NAMES[s]: [r1[s]["precision"], r1[s]["recall"], r1[s]["f1"]] for s in STRATEGIES}))
+
+    r2 = e2(D, W, G)
+    save("e2_split.json", r2)
+    series = {"H1 valoare urmărită": r2["results"]["H1"]["value_traced"],
+              "H1 precizie globală": r2["results"]["H1"]["precision"],
+              "H2 valoare urmărită": r2["results"]["H2"]["value_traced"]}
+    save("e2_split.svg", svgplot.lines(
+        "E2 – împărțirea sumei în k bucăți (50 fluxuri, 10 rulări)", r2["k"], list(series), series,
+        "k (numărul de bucăți)", "fracțiune"))
+
+    r3 = e3(D, W, G)
+    save("e3_sensibilitate.json", r3)
+    save("e3_sensibilitate.svg", svgplot.heatmap(
+        "E3 – F1 pentru H1 în funcție de Δ și ε", [f"{d}s" for d in r3["deltas"]],
+        [f"{e * 100:g}%" for e in r3["eps"]], r3["f1"], "fereastra de timp Δ", "toleranța ε"))
+
+
+if __name__ == "__main__":
+    main()
