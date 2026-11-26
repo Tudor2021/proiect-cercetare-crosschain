@@ -10,6 +10,13 @@ ENDPOINTS = {
     42161: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"],
 }
 
+# Noduri publice care servesc eth_getLogs și pentru blocuri mai vechi (max. 50 blocuri / cerere).
+# publicnode le tratează drept „archive requests” și cere token.
+LOG_ENDPOINTS = {
+    1: (["https://ethereum-public.nodies.app", "https://eth-pokt.nodies.app"], 50),
+    42161: (ENDPOINTS[42161], 100_000),
+}
+
 
 class RpcError(RuntimeError):
     pass

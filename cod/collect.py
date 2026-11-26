@@ -14,7 +14,7 @@ import os
 from datetime import datetime, timezone
 
 from across import ARBITRUM, DEPOSIT_TOPIC, ETHEREUM, FILL_TOPIC, SPOKE_POOL, decode_deposit, decode_fill
-from rpc import Rpc
+from rpc import LOG_ENDPOINTS, Rpc
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -38,13 +38,16 @@ def main():
 
     eb0, eb1 = eth.block_at_or_after(start), eth.block_at_or_after(end) - 1
     ab0, ab1 = arb.block_at_or_after(start), arb.block_at_or_after(end + int(a.margin_hours * 3600)) - 1
-    print(f"Ethereum blocuri {eb0}-{eb1}, Arbitrum blocuri {ab0}-{ab1}")
+    print(f"Ethereum blocuri {eb0}-{eb1}, Arbitrum blocuri {ab0}-{ab1}", flush=True)
 
-    dep_logs = eth.get_logs(SPOKE_POOL[ETHEREUM], [DEPOSIT_TOPIC, topic_uint(ARBITRUM)], eb0, eb1, 1000)
+    eth_urls, eth_chunk = LOG_ENDPOINTS[ETHEREUM]
+    dep_logs = Rpc(ETHEREUM, eth_urls).get_logs(
+        SPOKE_POOL[ETHEREUM], [DEPOSIT_TOPIC, topic_uint(ARBITRUM)], eb0, eb1, eth_chunk)
     deposits = [decode_deposit(l) for l in dep_logs if not l.get("removed")]
     print(f"{len(deposits)} depuneri Ethereum -> Arbitrum")
 
-    fill_logs = arb.get_logs(SPOKE_POOL[ARBITRUM], [FILL_TOPIC], ab0, ab1, 100_000)
+    arb_urls, arb_chunk = LOG_ENDPOINTS[ARBITRUM]
+    fill_logs = Rpc(ARBITRUM, arb_urls).get_logs(SPOKE_POOL[ARBITRUM], [FILL_TOPIC], ab0, ab1, arb_chunk)
     fills = [decode_fill(l) for l in fill_logs if not l.get("removed")]
     print(f"{len(fills)} plăți pe Arbitrum (toate lanțurile sursă)")
 
