@@ -15,7 +15,8 @@ import statistics
 from collections import Counter
 
 import svgplot
-from model import Params, ambiguity, build_view, flow_metrics, match, metrics, split_adversary
+from model import (Params, ambiguity, build_view, fit_fee_model, flow_metrics, match, metrics,
+                   split_adversary)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "rezultate")
@@ -70,22 +71,60 @@ def e1(D, W, G):
     return res
 
 
+def e1b(D, W, G):
+    """E1b – robustețea la ambiguitate: lărgim artificial Δ și ε ca să crească numărul de candidați."""
+    regimes = [(600, 0.01), (3600, 0.05), (6 * 3600, 0.05), (6 * 3600, 0.2)]
+    out = []
+    for dl, ep in regimes:
+        prm = Params(delta=dl, eps=ep)
+        row = {"delta_s": dl, "eps": ep, **ambiguity(D, W, prm)}
+        for st in ("B0", "B2", "H1", "H2"):
+            row[st] = metrics(match(D, W, prm, st), G)
+        out.append(row)
+    return out
+
+
+def misses(D, W, G):
+    """De ce rămân nelegate perechile reale în configurația implicită (H1)."""
+    dm, wm = {d.uid: d for d in D}, {w.uid: w for w in W}
+    M = match(D, W, DEFAULT, "H1")
+    c = Counter()
+    for du, wu in G - M:
+        d, w = dm[du], wm[wu]
+        phi = (d.amount - w.amount) / d.amount
+        if d.token != w.token:
+            c["token diferit (swap cross-chain)"] += 1
+        elif phi < 0:
+            c["comision negativ"] += 1
+        elif phi > DEFAULT.eps:
+            c["comision > ε"] += 1
+        elif w.t - d.t > DEFAULT.delta:
+            c["latență > Δ"] += 1
+        else:
+            c["pierdută în asignare (conflict)"] += 1
+    return dict(c)
+
+
 def e2(D, W, G, n_flows=50, spread=1800, seeds=10):
-    ks = [1, 2, 3, 4, 5]
-    res = {s: {"value_traced": [], "pair_recall": [], "precision": []} for s in ("H1", "H2")}
+    ks = [1, 2, 3, 4, 5, 8, 10]
+    fee = fit_fee_model(D, W, G)
+    keys = ("value_traced", "flow_detected", "pair_recall", "precision")
+    variants = {"H1": DEFAULT, "H1 ε=5%": Params(delta=DEFAULT.delta, eps=0.05)}
+    res = {v: {k: [] for k in keys} for v in variants}
     for k in ks:
-        for s in res:
-            acc = {"value_traced": [], "pair_recall": [], "precision": []}
+        for v, prm in variants.items():
+            acc = {key: [] for key in keys}
             for seed in range(seeds):
-                D2, W2, G2, flows = split_adversary(D, W, G, k, n_flows, spread, seed)
-                M = match(D2, W2, DEFAULT, s)
+                D2, W2, G2, flows = split_adversary(D, W, G, k, n_flows, spread, seed, fee)
+                M = match(D2, W2, prm, "H1")
                 fm = flow_metrics(M, flows)
-                acc["value_traced"].append(fm["value_traced"])
-                acc["pair_recall"].append(fm["pair_recall"])
+                for key in keys[:3]:
+                    acc[key].append(fm[key])
                 acc["precision"].append(metrics(M, G2)["precision"])
             for key in acc:
-                res[s][key].append(statistics.mean(acc[key]))
-    return {"k": ks, "n_flows": n_flows, "spread_s": spread, "seeds": seeds, "results": res}
+                res[v][key].append(statistics.mean(acc[key]))
+    return {"k": ks, "n_flows": n_flows, "spread_s": spread, "seeds": seeds,
+            "fee_model": fee, "results": res}
 
 
 def e3(D, W, G):
@@ -122,7 +161,9 @@ def main():
     save("e0_descriere.json", d0)
 
     r1 = e1(D, W, G)
+    r1["misses"] = misses(D, W, G)
     save("e1_euristici.json", r1)
+    save("e1b_ambiguitate.json", e1b(D, W, G))
     save("e1_euristici.svg", svgplot.grouped_bars(
         "E1 – legarea transferurilor (Δ=600 s, ε=1%)", ["Precision", "Recall", "F1"],
         [NAMES[s] for s in STRATEGIES],
@@ -130,9 +171,10 @@ def main():
 
     r2 = e2(D, W, G)
     save("e2_split.json", r2)
-    series = {"H1 valoare urmărită": r2["results"]["H1"]["value_traced"],
-              "H1 precizie globală": r2["results"]["H1"]["precision"],
-              "H2 valoare urmărită": r2["results"]["H2"]["value_traced"]}
+    series = {"H1 valoare": r2["results"]["H1"]["value_traced"],
+              "H1 flux detectat": r2["results"]["H1"]["flow_detected"],
+              "ε=5% valoare": r2["results"]["H1 ε=5%"]["value_traced"],
+              "ε=5% precizie": r2["results"]["H1 ε=5%"]["precision"]}
     save("e2_split.svg", svgplot.lines(
         "E2 – împărțirea sumei în k bucăți (50 fluxuri, 10 rulări)", r2["k"], list(series), series,
         "k (numărul de bucăți)", "fracțiune"))

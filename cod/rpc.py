@@ -62,6 +62,33 @@ class Rpc:
         blk = self.call("eth_getBlockByNumber", [hex(number), False])
         return int(blk["timestamp"], 16)
 
+    def block_timestamps(self, numbers, batch: int = 50) -> dict:
+        """Timestamp-urile mai multor blocuri, prin cereri JSON-RPC grupate (batch)."""
+        out, numbers = {}, sorted(set(numbers))
+        for i in range(0, len(numbers), batch):
+            part = numbers[i:i + batch]
+            for attempt in range(self.retries):
+                url = self.endpoints[attempt % len(self.endpoints)]
+                body = json.dumps([{"jsonrpc": "2.0", "id": n, "method": "eth_getBlockByNumber",
+                                    "params": [hex(n), False]} for n in part]).encode()
+                req = urllib.request.Request(url, data=body, headers={
+                    "Content-Type": "application/json", "User-Agent": "research-script/1.0"})
+                try:
+                    with urllib.request.urlopen(req, timeout=90) as resp:
+                        res = json.loads(resp.read())
+                    got = {r["id"]: int(r["result"]["timestamp"], 16) for r in res
+                           if isinstance(r, dict) and r.get("result")}
+                    if len(got) == len(part):
+                        out.update(got)
+                        break
+                except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, TypeError):
+                    pass
+                time.sleep(1.5 * (attempt + 1))
+            else:
+                raise RpcError(f"batch timestamps a eșuat pe chain {self.chain_id}")
+            time.sleep(self.pause)
+        return out
+
     def block_at_or_after(self, ts: int) -> int:
         """Primul bloc cu timestamp >= ts (căutare binară).
 

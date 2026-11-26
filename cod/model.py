@@ -148,13 +148,38 @@ def ambiguity(D, W, p: Params):
             "share_empty": sum(1 for s in sizes if s == 0) / n}
 
 
-def split_adversary(D, W, G, k: int, n_flows: int, spread: float, seed: int = 0):
+def fit_fee_model(D, W, G, max_fee: float = 0.05):
+    """Modelul comisionului: φ(a) = c0 + g / a, estimat per token prin cele mai mici pătrate pe G.
+
+    c0 = componenta proporțională (LP + marja relayerului), g = componenta fixă (gas), în unități
+    ale tokenului. Bucățile mici plătesc deci un comision relativ mai mare.
+    """
+    dm, wm = {d.uid: d for d in D}, {w.uid: w for w in W}
+    pts = {}
+    for du, wu in G:
+        d, w = dm[du], wm[wu]
+        phi = (d.amount - w.amount) / d.amount
+        if 0 <= phi <= max_fee:
+            pts.setdefault(d.token, []).append((1.0 / d.amount, phi))
+    model = {}
+    for tok, xy in pts.items():
+        n = len(xy)
+        mx, my = sum(x for x, _ in xy) / n, sum(y for _, y in xy) / n
+        sxx = sum((x - mx) ** 2 for x, _ in xy)
+        g = sum((x - mx) * (y - my) for x, y in xy) / sxx if sxx > 0 else 0.0
+        g = max(g, 0.0)
+        model[tok] = {"c0": max(my - g * mx, 0.0), "g": g, "n": n}
+    return model
+
+
+def split_adversary(D, W, G, k: int, n_flows: int, spread: float, seed: int = 0, fee_model=None):
     """Modelul adversarului (E2): n_flows perechi reale devin fluxuri „ilicite” împărțite în k bucăți.
 
     Pentru fiecare pereche reală (d, w) cu latența L și comisionul φ:
       - suma a_d se împarte după ponderi Dirichlet(1,...,1): a_i = a_d * π_i
       - bucata i se depune la t_d + U(0, spread) (sortate), din adrese noi (fără reutilizare)
-      - plata bucății i: t_i + L, sumă a_i * (1 - φ), către o adresă nouă
+      - plata bucății i: t_i + L, sumă a_i * (1 - φ_i), către o adresă nouă, unde
+        φ_i = φ + g/a_i - g/a_d (componenta fixă g a comisionului se plătește pentru fiecare bucată)
     Returnează (D', W', G', flows), unde flows mapează fiecare flux la perechile lui și la sume.
     """
     rng = random.Random(seed)
@@ -169,17 +194,19 @@ def split_adversary(D, W, G, k: int, n_flows: int, spread: float, seed: int = 0)
     for fi, (du, wu) in enumerate(chosen):
         d, w = dmap[du], wmap[wu]
         lat, phi = w.t - d.t, (d.amount - w.amount) / d.amount
+        g = (fee_model or {}).get(d.token, {}).get("g", 0.0)
         weights = [rng.gammavariate(1.0, 1.0) for _ in range(k)]
         s = sum(weights)
         offsets = sorted(rng.uniform(0, spread) for _ in range(k)) if k > 1 else [0.0]
         pairs = []
         for i in range(k):
             ai = d.amount * weights[i] / s
+            phi_i = phi + g / ai - g / d.amount
             key = ("adv", fi, i)
             di = Transfer(f"adv-d-{fi}-{i}", int(d.t + offsets[i]), d.token, ai,
                           f"adv-src-{fi}-{i}", key)
-            wi = Transfer(f"adv-w-{fi}-{i}", int(d.t + offsets[i] + lat), w.token, ai * (1 - phi),
-                          f"adv-dst-{fi}-{i}", key)
+            wi = Transfer(f"adv-w-{fi}-{i}", int(d.t + offsets[i] + lat), w.token,
+                          max(ai * (1 - phi_i), 0.0), f"adv-dst-{fi}-{i}", key)
             D2.append(di)
             W2.append(wi)
             G2.add((di.uid, wi.uid))
@@ -189,15 +216,25 @@ def split_adversary(D, W, G, k: int, n_flows: int, spread: float, seed: int = 0)
 
 
 def flow_metrics(M, flows):
-    """Ce fracțiune din valoarea fluxurilor ilicite este legată corect (recall ponderat cu valoarea)."""
-    total = traced = 0.0
-    pair_tp = pair_n = 0
+    """Metrici pe fluxuri ilicite.
+
+    value_traced – media pe fluxuri a fracțiunii din valoare legată corect (fiecare flux cântărește
+                   la fel, ca să nu amestecăm unități de tokeni diferiți)
+    flow_detected – fracțiunea fluxurilor din care cel puțin o bucată este legată corect
+    pair_recall   – fracțiunea bucăților legate corect
+    """
+    fracs, detected, pair_tp, pair_n = [], 0, 0, 0
     for f in flows.values():
-        total += f["amount"]
+        traced = 0.0
+        hit = False
         for du, wu, ai in f["pairs"]:
             pair_n += 1
             if (du, wu) in M:
                 pair_tp += 1
                 traced += ai
-    return {"value_traced": traced / total if total else 0.0,
+                hit = True
+        fracs.append(min(traced / f["amount"], 1.0) if f["amount"] else 0.0)
+        detected += hit
+    n = len(flows) or 1
+    return {"value_traced": sum(fracs) / n, "flow_detected": detected / n,
             "pair_recall": pair_tp / pair_n if pair_n else 0.0}

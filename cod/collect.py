@@ -23,13 +23,41 @@ def topic_uint(value: int) -> str:
     return "0x" + format(value, "064x")
 
 
+def fix_timestamps(rpc, rows):
+    """Unele noduri întorc blockTimestamp = 0 pentru log-uri vechi; îl citim din blocuri."""
+    missing = {r["block"] for r in rows if not r["ts"]}
+    if missing:
+        print(f"citesc timestamp-urile a {len(missing)} blocuri", flush=True)
+        ts = rpc.block_timestamps(missing)
+        for r in rows:
+            if not r["ts"]:
+                r["ts"] = ts[r["block"]]
+
+
+def repair(tag):
+    """Completează timestamp-urile lipsă într-un set deja descărcat."""
+    raw = os.path.join(ROOT, "data", "raw")
+    for name, chain in (("deposits", ETHEREUM), ("fills", ARBITRUM)):
+        path = os.path.join(raw, f"{name}_{tag}.jsonl")
+        with open(path) as f:
+            rows = [json.loads(line) for line in f]
+        fix_timestamps(Rpc(chain), rows)
+        with open(path, "w") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--start", required=True, help="ISO, UTC, ex. 2026-11-24T00:00:00")
     p.add_argument("--hours", type=float, default=24)
     p.add_argument("--margin-hours", type=float, default=2, help="marjă pentru plățile întârziate")
     p.add_argument("--tag", default=None)
+    p.add_argument("--repair", action="store_true", help="doar completează timestamp-urile lipsă")
     a = p.parse_args()
+    if a.repair:
+        repair(a.tag or f"{a.start[:10]}_{int(a.hours)}h")
+        return
 
     start = int(datetime.fromisoformat(a.start).replace(tzinfo=timezone.utc).timestamp())
     end = start + int(a.hours * 3600)
@@ -50,6 +78,9 @@ def main():
     fill_logs = Rpc(ARBITRUM, arb_urls).get_logs(SPOKE_POOL[ARBITRUM], [FILL_TOPIC], ab0, ab1, arb_chunk)
     fills = [decode_fill(l) for l in fill_logs if not l.get("removed")]
     print(f"{len(fills)} plăți pe Arbitrum (toate lanțurile sursă)")
+
+    fix_timestamps(Rpc(ETHEREUM), deposits)
+    fix_timestamps(arb, fills)
 
     raw = os.path.join(ROOT, "data", "raw")
     for name, rows in (("deposits", deposits), ("fills", fills)):
