@@ -10,6 +10,6 @@ __pycache__/
 # Secrete (chei API pentru explorere / RPC)
 .env
 
-# Date brute mari (se pot regenera cu cod/collect.py)
-data/raw/*.jsonl
-!data/raw/.gitkeep
+# Fișiere generate la construirea raportului (PDF-ul final se versionează)
+raport/A_anexa_git.md
+raport/raport.html

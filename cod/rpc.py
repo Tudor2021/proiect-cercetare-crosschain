@@ -18,6 +18,9 @@ LOG_ENDPOINTS = {
 }
 
 
+BLOCK_TIME = {1: 12.0, 42161: 0.25}   # secunde, aproximativ
+
+
 class RpcError(RuntimeError):
     pass
 
@@ -60,8 +63,18 @@ class Rpc:
         return int(blk["timestamp"], 16)
 
     def block_at_or_after(self, ts: int) -> int:
-        """Primul bloc cu timestamp >= ts (căutare binară)."""
-        lo, hi = 1, self.block_number()
+        """Primul bloc cu timestamp >= ts (căutare binară).
+
+        Limita inferioară se estimează din timpul mediu de bloc, ca să evităm blocurile foarte
+        vechi (pe Arbitrum, cele dinainte de Nitro răspund foarte încet).
+        """
+        hi = self.block_number()
+        now = self.block_timestamp(hi)
+        span = 2 * max(0, now - ts) / BLOCK_TIME[self.chain_id] + 1000
+        lo = max(1, hi - int(span))
+        while lo > 1 and self.block_timestamp(lo) >= ts:
+            span *= 2
+            lo = max(1, hi - int(span))
         while lo < hi:
             mid = (lo + hi) // 2
             if self.block_timestamp(mid) < ts:
