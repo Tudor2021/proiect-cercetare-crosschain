@@ -155,23 +155,38 @@ $k$ perechi sintetice:
 
 $$\pi \sim \text{Dirichlet}(1,\dots,1), \qquad a_i = A\,\pi_i, \qquad t_{d_i} = t_d + s_{(i)},\; s_i \sim U(0, S)$$
 
-$$t_{w_i} = t_{d_i} + L, \qquad a_{w_i} = a_i (1 - \varphi), \qquad i = 1,\dots,k$$
+$$t_{w_i} = t_{d_i} + L, \qquad a_{w_i} = a_i (1 - \varphi_i), \qquad i = 1,\dots,k$$
 
 cu $S = 1800$ s (bucățile sunt trimise pe parcursul a 30 de minute) și adrese noi pentru fiecare
-bucată (adversarul nu reutilizează adrese, deci H2 nu are avantaj). Metrica principală este
-**fracțiunea de valoare urmărită**:
+bucată (adversarul nu reutilizează adrese, deci H2 nu are avantaj).
 
-$$V = \frac{\sum_{\text{fluxuri}} \sum_{i} a_i \cdot \mathbb{1}[(d_i, w_i) \in M]}{\sum_{\text{fluxuri}} A}$$
+**Modelul comisionului.** Comisionul unui bridge cu relayeri are o parte proporțională (LP și
+marja relayerului) și o parte fixă (gas-ul plătit de relayer pe lanțul destinație). Îl modelăm
+per token ca $\varphi(a) = c_0 + g / a$ și estimăm $c_0, g \ge 0$ prin regresie liniară
+(cele mai mici pătrate a lui $\varphi$ în funcție de $1/a$) pe perechile din $G$ cu
+$0 \le \varphi \le 5\%$. Bucata $i$ plătește componenta fixă separat, deci
+$\varphi_i = \varphi + g/a_i - g/A$. Cu cât bucățile sunt mai mici, cu atât comisionul lor relativ
+crește și poate depăși toleranța $\varepsilon$: acesta este mecanismul prin care împărțirea
+reduce trasabilitatea.
 
-Rezultatele sunt mediate pe 10 rulări cu semințe diferite, pentru $k \in \{1, \dots, 5\}$.
+Metricile pe fluxuri (fiecare flux cântărește la fel, ca să nu amestecăm unități de tokeni
+diferiți) sunt:
+
+$$V = \frac{1}{n} \sum_{\text{fluxuri}} \frac{\sum_{i} a_i \cdot \mathbb{1}[(d_i, w_i) \in M]}{A} \qquad \text{(fracțiunea de valoare urmărită)}$$
+
+$$F_{\text{det}} = \frac{1}{n} \sum_{\text{fluxuri}} \mathbb{1}\big[\exists i : (d_i, w_i) \in M\big] \qquad \text{(fluxuri detectate)}$$
+
+Rezultatele sunt mediate pe 10 rulări cu semințe diferite, pentru $k \in \{1, 2, 3, 4, 5, 8, 10\}$,
+cu toleranța implicită ($\varepsilon = 1\%$) și cu una relaxată ($\varepsilon = 5\%$).
 
 ## 4.5 Experimentele
 
 | Exp. | Scop | Ce se variază | Ce se măsoară |
 |---|---|---|---|
 | E0 | descrierea datelor | — | $|D|$, $|W|$, $|G|$, distribuția latenței și a comisionului, reutilizarea adreselor |
-| E1 | RQ1 | strategia (B0–B2, H1, H2) | P, R, F1, ambiguitatea |
-| E2 | RQ2 | $k = 1..5$ | $V$, recall pe perechi, precizia globală |
+| E1 | RQ1 | strategia (B0–B2, H1, H2) | P, R, F1, ambiguitatea, cauzele perechilor nelegate |
+| E1b | RQ1 (robustețe) | Δ și ε lărgite artificial, ca să crească numărul de candidați | P, R, F1 pentru B0, B2, H1, H2 |
+| E2 | RQ2 | $k \in \{1..5, 8, 10\}$, $\varepsilon \in \{1\%, 5\%\}$ | $V$, $F_{\text{det}}$, recall pe perechi, precizia globală |
 | E3 | RQ3 | $\Delta \in \{30, \dots, 3600\}$ s, $\varepsilon \in \{0.1, \dots, 5\}\%$ | F1 pentru H1 (heatmap) și variația lui F1 pe fiecare axă |
 
 ## 4.6 Validarea rezultatelor
@@ -184,8 +199,7 @@ Rezultatele sunt mediate pe 10 rulări cu semințe diferite, pentru $k \in \{1, 
 - **Reproducibilitate:** datele brute, codul și rezultatele sunt în repository; testele unitare
   (`cod/tests`) verifică decodarea, topic-urile keccak, constrângerile modelului și asignarea.
 - **Amenințări la validitate:** (i) o singură rută și un singur bridge; (ii) o singură zi;
-  (iii) modelul de împărțire păstrează comisionul relativ, deși în realitate componenta fixă a
-  comisionului face bucățile mici relativ mai scumpe; (iv) Across are latență foarte mică, deci
+  (iii) modelul de comision $c_0 + g/a$ este o aproximare liniară, estimată pe o singură zi; (iv) Across are latență foarte mică, deci
   bridge-urile mai lente vor fi mai ambigue.
 
 ## 4.7 Comparația cu literatura
