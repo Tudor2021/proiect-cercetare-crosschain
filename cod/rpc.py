@@ -1,0 +1,79 @@
+"""Client JSON-RPC minimal (doar biblioteca standard) cu reîncercări și mai multe endpoint-uri publice."""
+
+import json
+import time
+import urllib.error
+import urllib.request
+
+ENDPOINTS = {
+    1: ["https://ethereum-rpc.publicnode.com"],
+    42161: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"],
+}
+
+
+class RpcError(RuntimeError):
+    pass
+
+
+class Rpc:
+    def __init__(self, chain_id: int, endpoints=None, retries: int = 6, pause: float = 0.2):
+        self.chain_id = chain_id
+        self.endpoints = list(endpoints or ENDPOINTS[chain_id])
+        self.retries = retries
+        self.pause = pause
+        self._id = 0
+
+    def call(self, method: str, params: list):
+        last = None
+        for attempt in range(self.retries):
+            url = self.endpoints[attempt % len(self.endpoints)]
+            self._id += 1
+            body = json.dumps({"jsonrpc": "2.0", "id": self._id, "method": method,
+                               "params": params}).encode()
+            req = urllib.request.Request(url, data=body, headers={
+                "Content-Type": "application/json", "User-Agent": "research-script/1.0"})
+            try:
+                with urllib.request.urlopen(req, timeout=90) as resp:
+                    out = json.loads(resp.read())
+                if "error" in out:
+                    last = out["error"]
+                else:
+                    time.sleep(self.pause)
+                    return out["result"]
+            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+                last = e
+            time.sleep(1.5 * (attempt + 1))
+        raise RpcError(f"{method} a eșuat pe chain {self.chain_id}: {last}")
+
+    def block_number(self) -> int:
+        return int(self.call("eth_blockNumber", []), 16)
+
+    def block_timestamp(self, number: int) -> int:
+        blk = self.call("eth_getBlockByNumber", [hex(number), False])
+        return int(blk["timestamp"], 16)
+
+    def block_at_or_after(self, ts: int) -> int:
+        """Primul bloc cu timestamp >= ts (căutare binară)."""
+        lo, hi = 1, self.block_number()
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if self.block_timestamp(mid) < ts:
+                lo = mid + 1
+            else:
+                hi = mid
+        return lo
+
+    def get_logs(self, address: str, topics: list, start: int, end: int, chunk: int):
+        """Descarcă log-urile în bucăți; înjumătățește bucata dacă endpoint-ul refuză intervalul."""
+        logs, cur = [], start
+        while cur <= end:
+            stop = min(cur + chunk - 1, end)
+            try:
+                logs += self.call("eth_getLogs", [{"address": address, "topics": topics,
+                                                   "fromBlock": hex(cur), "toBlock": hex(stop)}])
+                cur = stop + 1
+            except RpcError:
+                if chunk <= 10:
+                    raise
+                chunk //= 2
+        return logs
