@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Secrete (chei API pentru explorere / RPC)
+.env
+
+# Date brute mari (se pot regenera cu cod/collect.py)
+data/raw/*.jsonl
+!data/raw/.gitkeep
