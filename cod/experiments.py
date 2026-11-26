@@ -177,7 +177,7 @@ def main():
               "ε=5% precizie": r2["results"]["H1 ε=5%"]["precision"]}
     save("e2_split.svg", svgplot.lines(
         "E2 – împărțirea sumei în k bucăți (50 fluxuri, 10 rulări)", r2["k"], list(series), series,
-        "k (numărul de bucăți)", "fracțiune"))
+        "k (numărul de bucăți)", "fracțiune", ymin=0.8))
 
     r3 = e3(D, W, G)
     save("e3_sensibilitate.json", r3)

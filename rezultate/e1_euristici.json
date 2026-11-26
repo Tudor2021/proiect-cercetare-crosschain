@@ -47,7 +47,7 @@
   "misses": {
     "comision > \u03b5": 17,
     "token diferit (swap cross-chain)": 8,
-    "comision negativ": 3,
-    "laten\u021b\u0103 > \u0394": 5
+    "laten\u021b\u0103 > \u0394": 5,
+    "comision negativ": 3
   }
 }
