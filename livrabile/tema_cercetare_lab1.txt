@@ -1,0 +1,17 @@
+PROIECT DE CERCETARE
+
+1. Tema de cercetare
+Tehnici de dezanonimizare și urmărire cross-chain în investigațiile criminalistice ale tranzacțiilor cu criptomonede.
+
+2. Încadrarea temei de cercetare
+
+2.1 AMS Mathematics Subject Classification (MSC2020)
+   - 68M25  Computer security
+   - 68P27  Privacy of data
+   - 94A60  Cryptography
+   - 05C90  Applications of graph theory
+
+2.2 ACM Computing Classification System (CCS 2012)
+   - Applied computing → Computer forensics → Investigation techniques
+   - Security and privacy → Security services → Pseudonymity, anonymity and untraceability
+   - Applied computing → Electronic commerce → Digital cash
