@@ -1,23 +1,16 @@
-@page { size: A4; margin: 22mm 20mm; }
-body { font-family: "Charter", "Georgia", serif; font-size: 11pt; line-height: 1.45; color: #1a1a1a;
+@page { size: A4; margin: 20mm 20mm; }
+body { font-family: "Charter", "Georgia", serif; font-size: 10.5pt; line-height: 1.4; color: #1a1a1a;
        max-width: 170mm; margin: 0 auto; }
-h1 { font-size: 20pt; margin-top: 1.6em; page-break-before: always; border-bottom: 1px solid #ccc;
-     padding-bottom: 4px; }
-h2 { font-size: 14pt; margin-top: 1.3em; }
-h3 { font-size: 12pt; }
-header#title-block-header { text-align: center; margin: 30mm 0 10mm; }
-header h1.title { page-break-before: avoid; border: none; font-size: 22pt; }
-p.subtitle { font-size: 14pt; color: #444; }
-p.author { font-size: 12pt; }
-nav#TOC { page-break-after: always; }
-nav#TOC ul { list-style: none; padding-left: 1.2em; }
-nav#TOC > ul { padding-left: 0; }
-table { border-collapse: collapse; width: 100%; font-size: 9.5pt; margin: 0.8em 0; page-break-inside: avoid; }
-th, td { border: 1px solid #ccc; padding: 4px 6px; vertical-align: top; text-align: left; }
+header#title-block-header { margin: 0 0 4mm; }
+header h1.title { font-size: 20pt; font-weight: normal; margin: 0 0 3mm; }
+h1 { font-size: 15pt; font-weight: normal; margin: 1.2em 0 0.4em; }
+h2 { font-size: 12pt; margin: 1em 0 0.3em; }
+p { margin: 0.45em 0; }
+ul { margin: 0.3em 0; }
+table { border-collapse: collapse; width: 100%; font-size: 9.5pt; margin: 0.6em 0; page-break-inside: avoid; }
+th, td { border: 1px solid #ccc; padding: 3px 6px; vertical-align: top; text-align: left; }
 th { background: #f1f3f6; }
-code { font-size: 9.5pt; background: #f4f4f4; padding: 0 2px; }
-pre { background: #f6f8fa; padding: 8px; font-size: 9pt; overflow-x: auto; page-break-inside: avoid; }
-figure { text-align: center; margin: 1em 0; page-break-inside: avoid; }
-figure img { max-width: 100%; }
-figcaption { font-size: 9.5pt; color: #444; }
-math[display="block"] { margin: 0.6em 0; }
+code { font-size: 9pt; background: #f4f4f4; padding: 0 2px; }
+math[display="block"] { margin: 0.4em 0; }
+figure { text-align: center; margin: 0.6em 0; page-break-inside: avoid; }
+figcaption { font-size: 9pt; color: #444; }

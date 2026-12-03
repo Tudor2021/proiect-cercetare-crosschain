@@ -14,8 +14,8 @@ datele interne ale bridge-ului.
 | 1. Modelarea părții experimentale | `raport/04_modelare.md` (cap. 4) |
 | 2. Studiu de caz pe date inițiale | cod: `cod/`, date: `data/raw/`, rezultate: `rezultate/`, capitol: `raport/05_studiu_de_caz.md` |
 | 3. Related work și pregătirea validării | `raport/03_related_work.md` (cap. 3) |
-| 4. Istoric git | `git log`; Anexa A din `raport/raport.pdf` |
-| Raportul complet | `raport/raport.pdf` |
+| 4. Istoric git | `git log` |
+| Raportul (5 pagini) | `raport/raport.pdf` |
 
 **Rezultate principale (24.11.2026, Across Ethereum → Arbitrum, 531 de transferuri):**
 H1 (sumă + timp) are precizie 100%, recall 93,8% și F1 0,968, fără câmpurile interne ale

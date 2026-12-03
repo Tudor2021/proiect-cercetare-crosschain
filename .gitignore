@@ -11,5 +11,4 @@ __pycache__/
 .env
 
 # Fișiere generate la construirea raportului (PDF-ul final se versionează)
-raport/A_anexa_git.md
 raport/raport.html
